@@ -1,0 +1,7 @@
+FROM node:latest
+ADD config.json /app/
+ENV API_KEY=supersecret123
+RUN apt-get update && apt-get install -y curl build-essential
+COPY . .
+RUN npm install
+RUN pip install flask

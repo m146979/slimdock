@@ -1,0 +1,32 @@
+[workspace]
+members = ["crates/slimdock-core", "crates/slimdock-cli"]
+resolver = "2"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/niceDev0908/slimdock"
+description = "Docker Image Layer Analyzer & Optimizer"
+rust-version = "1.70"
+
+[workspace.dependencies]
+slimdock-core = { path = "crates/slimdock-core" }
+clap = { version = "4", features = ["derive"] }
+tar = "0.4"
+flate2 = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rayon = "1"
+thiserror = "1"
+anyhow = "1"
+owo-colors = "4"
+comfy-table = "7"
+humansize = "2"
+sha2 = "0.10"
+xxhash-rust = { version = "0.8", features = ["xxh3"] }
+regex = "1"
+lazy_static = "1"
+tempfile = "3"
+assert_cmd = "2"
+predicates = "3"
