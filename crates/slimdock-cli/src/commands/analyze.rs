@@ -1,6 +1,7 @@
 //! `slimdock analyze` command.
 
 use anyhow::Result;
+use rayon::prelude::*;
 
 use slimdock_core::analysis::secrets::detect_secrets;
 use slimdock_core::analysis::waste::detect_waste;
@@ -30,31 +31,49 @@ pub fn analyze(
         );
     }
 
-    // Index each layer and build FsTree
     let digests: Vec<String> = img.layers.iter().map(|l| l.digest.clone()).collect();
+
+    // Phase 1: Parallel layer indexing (rayon)
+    // Each layer is processed independently: extract layer.tar, stream entries,
+    // compute content hashes, scan for secrets. This is the expensive I/O part.
+    let indexed: Vec<(usize, Vec<slimdock_core::image::source::LayerEntry>)> = img
+        .layers
+        .par_iter()
+        .map(|layer| {
+            let entries = source.stream_layer(layer.index, &digests)?;
+            Ok((layer.index, entries))
+        })
+        .collect::<Result<Vec<_>>>()?;
+
+    // Phase 2: Sequential FsTree replay (must respect layer order)
     let mut tree = FsTree::default();
     let mut layer_infos: Vec<LayerInfo> = Vec::new();
 
-    for layer in &img.layers {
-        let entries = source.stream_layer(layer.index, &digests)?;
+    // indexed is in par_iter order which matches layer order since we iterate
+    // over img.layers in order. But to be safe, sort by index.
+    let mut indexed = indexed;
+    indexed.sort_by_key(|(idx, _)| *idx);
+
+    for (idx, entries) in indexed {
         let file_count = entries
             .iter()
             .filter(|e| !e.is_dir && !e.is_whiteout && !e.is_opaque_whiteout)
             .count();
-        tree.apply_layer(layer.index, &entries);
+        tree.apply_layer(idx, &entries);
 
-        layer_infos.push(LayerInfo {
-            index: layer.index,
-            size: layer.size,
-            created_by: layer.created_by.clone(),
-            file_count,
-            reclaimable: 0, // computed after waste analysis
-        });
+        if let Some(layer) = img.layers.get(idx) {
+            layer_infos.push(LayerInfo {
+                index: idx,
+                size: layer.size,
+                created_by: layer.created_by.clone(),
+                file_count,
+                reclaimable: 0,
+            });
+        }
     }
 
     let waste = detect_waste(&tree, &img.layers);
 
-    // Map waste back to layers
     for finding in &waste.groups {
         for wf in &finding.findings {
             for &layer_idx in &wf.layers {
@@ -75,12 +94,8 @@ pub fn analyze(
     };
 
     match format {
-        OutputFormat::Json => {
-            json::print_json(&report)?;
-        }
-        OutputFormat::Human => {
-            human::print_analyze(&report, use_color)?;
-        }
+        OutputFormat::Json => json::print_json(&report)?,
+        OutputFormat::Human => human::print_analyze(&report, use_color)?,
     }
 
     Ok(0)

@@ -25,6 +25,8 @@ pub struct FsNode {
     pub deleted_by_layer: Option<usize>,
     /// True if directory.
     pub is_dir: bool,
+    /// Content-based secret findings from layer streaming.
+    pub content_secrets: Vec<crate::image::source::ContentSecret>,
 }
 
 /// Virtual filesystem built from layered image entries.
@@ -90,6 +92,7 @@ impl FsTree {
                                 deleted: true,
                                 deleted_by_layer: Some(layer_idx),
                                 is_dir: false,
+                                content_secrets: Vec::new(),
                             },
                         );
                     }
@@ -119,6 +122,7 @@ impl FsTree {
                             deleted: false,
                             deleted_by_layer: None,
                             is_dir: true,
+                            content_secrets: Vec::new(),
                         },
                     );
                 }
@@ -127,6 +131,7 @@ impl FsTree {
                 if let Some(node) = self.nodes.get_mut(&path) {
                     node.size = entry.size;
                     node.content_hash = entry.content_hash;
+                    node.content_secrets = entry.content_secrets.clone();
                     node.last_layer = layer_idx;
                     node.history.push(layer_idx);
                     // If it was previously deleted, un-delete it
@@ -144,6 +149,7 @@ impl FsTree {
                             deleted: false,
                             deleted_by_layer: None,
                             is_dir: false,
+                            content_secrets: Vec::new(),
                         },
                     );
                 }
@@ -157,6 +163,17 @@ impl FsTree {
             .values()
             .filter(|n| !n.deleted && !n.is_dir)
             .collect()
+    }
+
+    /// Collect all content-based secret findings across all nodes.
+    pub fn all_content_secrets(&self) -> Vec<(&str, &crate::image::source::ContentSecret)> {
+        let mut out = Vec::new();
+        for node in self.nodes.values() {
+            for secret in &node.content_secrets {
+                out.push((node.path.as_str(), secret));
+            }
+        }
+        out
     }
 
     /// Get all deleted files.
@@ -181,6 +198,7 @@ mod tests {
             whiteout_target: None,
             content_hash: hash,
             is_dir: false,
+            content_secrets: Vec::new(),
         }
     }
 
@@ -193,6 +211,7 @@ mod tests {
             whiteout_target: Some(target.to_string()),
             content_hash: None,
             is_dir: false,
+            content_secrets: Vec::new(),
         }
     }
 
@@ -240,6 +259,7 @@ mod tests {
                 whiteout_target: None,
                 content_hash: None,
                 is_dir: false,
+                content_secrets: Vec::new(),
             }],
         );
 

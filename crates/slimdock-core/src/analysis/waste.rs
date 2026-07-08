@@ -160,6 +160,7 @@ mod tests {
             whiteout_target: None,
             content_hash: hash,
             is_dir: false,
+            content_secrets: Vec::new(),
         }
     }
 
@@ -177,6 +178,7 @@ mod tests {
                 whiteout_target: Some("secret.key".into()),
                 content_hash: None,
                 is_dir: false,
+                content_secrets: Vec::new(),
             }],
         );
 

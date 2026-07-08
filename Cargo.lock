@@ -696,6 +696,7 @@ dependencies = [
  "humansize",
  "owo-colors",
  "predicates",
+ "rayon",
  "serde",
  "serde_json",
  "slimdock-core",

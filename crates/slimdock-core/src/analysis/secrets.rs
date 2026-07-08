@@ -24,19 +24,16 @@ const PATH_RULES: &[(&str, Severity, &str)] = &[
 ];
 
 // Content-based regex patterns
-#[allow(dead_code)]
-struct ContentRule {
-    regex: Regex,
-    severity: Severity,
-    rule_id: &'static str,
-    description: &'static str,
+pub struct ContentRule {
+    pub regex: Regex,
+    pub severity: Severity,
+    pub rule_id: &'static str,
+    pub description: &'static str,
 }
 
-#[allow(dead_code)]
 static CONTENT_RULES: OnceLock<Vec<ContentRule>> = OnceLock::new();
 
-#[allow(dead_code)]
-fn get_content_rules() -> &'static Vec<ContentRule> {
+pub fn get_content_rules() -> &'static Vec<ContentRule> {
     CONTENT_RULES.get_or_init(|| {
         vec![
             ContentRule {
@@ -116,6 +113,19 @@ pub fn detect_secrets(tree: &FsTree) -> SecretReport {
                 });
             }
         }
+    }
+
+    // Content-based secrets from layer streaming
+    for (path, cs) in tree.all_content_secrets() {
+        findings.push(SecretFinding {
+            path: path.to_string(),
+            layer_index: 0, // layer info not carried; use path as identifier
+            rule_id: cs.rule_id.clone(),
+            severity: cs.severity.clone(),
+            description: cs.description.clone(),
+            redacted_preview: cs.redacted_preview.clone(),
+            deleted_later: false,
+        });
     }
 
     let high_count = findings
@@ -207,6 +217,7 @@ mod tests {
                 whiteout_target: None,
                 content_hash: None,
                 is_dir: false,
+                content_secrets: Vec::new(),
             }],
         );
 
@@ -228,6 +239,7 @@ mod tests {
                 whiteout_target: None,
                 content_hash: None,
                 is_dir: false,
+                content_secrets: Vec::new(),
             }],
         );
 
@@ -248,6 +260,7 @@ mod tests {
                 whiteout_target: None,
                 content_hash: None,
                 is_dir: false,
+                content_secrets: Vec::new(),
             }],
         );
         tree.apply_layer(
@@ -260,6 +273,7 @@ mod tests {
                 whiteout_target: Some(".env".into()),
                 content_hash: None,
                 is_dir: false,
+                content_secrets: Vec::new(),
             }],
         );
 

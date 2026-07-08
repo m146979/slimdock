@@ -1,6 +1,7 @@
 //! `slimdock check` command — CI gate.
 
 use anyhow::Result;
+use rayon::prelude::*;
 use std::env;
 
 use slimdock_core::analysis::secrets::detect_secrets;
@@ -27,11 +28,22 @@ pub fn check(
     let img = image::load_from_source(source.clone())?;
 
     let digests: Vec<String> = img.layers.iter().map(|l| l.digest.clone()).collect();
-    let mut tree = FsTree::default();
 
-    for layer in &img.layers {
-        let entries = source.stream_layer(layer.index, &digests)?;
-        tree.apply_layer(layer.index, &entries);
+    // Parallel layer indexing
+    let mut indexed: Vec<(usize, _)> = img
+        .layers
+        .par_iter()
+        .map(|layer| {
+            let entries = source.stream_layer(layer.index, &digests)?;
+            Ok((layer.index, entries))
+        })
+        .collect::<Result<Vec<_>>>()?;
+    indexed.sort_by_key(|(idx, _)| *idx);
+
+    // Sequential replay
+    let mut tree = FsTree::default();
+    for (idx, entries) in indexed {
+        tree.apply_layer(idx, &entries);
     }
 
     let waste = detect_waste(&tree, &img.layers);
